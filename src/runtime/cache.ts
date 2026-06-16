@@ -1,9 +1,11 @@
-import type { ResolvedStyle } from './types.js'
+import type { ResolvedStyle, RuntimeContext } from './types.js'
 import { getThemeHash } from './tokens.js'
+import { getRuntimeContext } from './context.js'
+import { contextCacheKey } from './platform.js'
 
 const DEFAULT_MAX = 1000
 
-class LRU<K, V> {
+export class LRU<K, V> {
   private map = new Map<K, V>()
   constructor(private max: number) {}
 
@@ -45,20 +47,33 @@ class LRU<K, V> {
 const styleCache = new LRU<string, ResolvedStyle>(DEFAULT_MAX)
 const tokenIndex = new Map<string, Set<string>>()
 
-export function makeKey(className: string): string {
-  return `${className}::${getThemeHash()}`
+// The cache key folds in the theme hash AND the resolution context
+// (platform/colorScheme/width-tier). Without the context fragment a class
+// resolved once (e.g. `dark:bg-black` in light mode) would be served stale
+// after a scheme/dimension change, since modifiers are evaluated against the
+// live context but never recorded as `tokensUsed`. ctx defaults to the current
+// runtime context so callers (and tests) may omit it.
+export function makeKey(
+  className: string,
+  ctx: RuntimeContext = getRuntimeContext(),
+): string {
+  return `${className}::${getThemeHash()}::${contextCacheKey(ctx)}`
 }
 
-export function getCached(className: string): ResolvedStyle | undefined {
-  return styleCache.get(makeKey(className))
+export function getCached(
+  className: string,
+  ctx?: RuntimeContext,
+): ResolvedStyle | undefined {
+  return styleCache.get(makeKey(className, ctx))
 }
 
 export function setCached(
   className: string,
   style: ResolvedStyle,
   tokensUsed: readonly string[],
+  ctx?: RuntimeContext,
 ): void {
-  const key = makeKey(className)
+  const key = makeKey(className, ctx)
   styleCache.set(key, style)
   for (const t of tokensUsed) {
     let set = tokenIndex.get(t)
@@ -85,5 +100,7 @@ export function clearCache(): void {
 }
 
 export function configureCache(max: number): void {
-  styleCache.setMax(max)
+  // Ignore invalid sizes (0, negative, NaN) — a sub-1 cap would thrash.
+  if (!Number.isFinite(max) || max < 1) return
+  styleCache.setMax(Math.floor(max))
 }

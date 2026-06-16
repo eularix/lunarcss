@@ -13,7 +13,10 @@
     "url": "https://github.com/eularixs/lunarcss/issues"
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/runtime/tw.js",
+    "./dist/runtime/tw.web.js"
+  ],
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

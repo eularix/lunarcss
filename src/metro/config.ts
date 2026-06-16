@@ -89,8 +89,12 @@ export function withLunarCSS<T extends MetroConfigShape>(
     : loadLunarConfig(projectRoot)
   const tokens = flattenTokens(loaded?.config)
 
-  // 2. Emit the generated theme module.
-  const { filepath: virtualFile } = emitVirtualTheme(projectRoot, tokens)
+  // 2. Emit the generated theme module (tokens + runtime config).
+  const { filepath: virtualFile } = emitVirtualTheme(
+    projectRoot,
+    tokens,
+    loaded?.config?.runtime,
+  )
 
   // 3. Wire the babel transformer.
   const transformer = { ...(config.transformer ?? {}) }
@@ -174,7 +178,7 @@ function setupHotReload(configFile: string, projectRoot: string): void {
           const reloaded = loadLunarConfig(configFile)
           if (!reloaded) return
           const newTokens = flattenTokens(reloaded.config)
-          emitVirtualTheme(projectRoot, newTokens)
+          emitVirtualTheme(projectRoot, newTokens, reloaded.config?.runtime)
         } catch (err) {
           // Don't crash Metro — malformed config during edit is expected
           // (typing) and the next save will recover.

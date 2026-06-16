@@ -55,7 +55,24 @@ export function transform(input: MetroTransformInput): unknown {
     return upstream.transform(input)
   }
 
-  const { code } = transformClassNames({ src: input.src, filename: input.filename })
+  // Never let a parse failure crash the whole bundle. Our parser only enables
+  // ['jsx', 'typescript']; a user file with syntax outside that set (legacy
+  // decorators, Flow, etc.) would throw. On any error, fall back to the
+  // untouched source — that file just won't get className→style rewriting.
+  let code: string
+  try {
+    code = transformClassNames({ src: input.src, filename: input.filename }).code
+  } catch (err) {
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[LunarCSS] className rewrite skipped for "${input.filename}": ${
+          (err as Error).message
+        }`,
+      )
+    }
+    return upstream.transform(input)
+  }
   return upstream.transform({ ...input, src: code })
 }
 

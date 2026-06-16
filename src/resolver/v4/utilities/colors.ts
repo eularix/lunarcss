@@ -3,8 +3,13 @@ import type { ResolveResult, ResolvedStyle } from '../../../runtime/types.js'
 import { getToken } from '../../../runtime/tokens.js'
 import { NAMED_COLORS } from './colors-keywords.js'
 import { resolvePaletteColor } from './colors-palette.js'
+import { LRU } from '../../../runtime/cache.js'
 
-const colorMemo = new Map<string, string>()
+// Bounded so dynamic/arbitrary color classes (`bg-[${userColor}]`) can't grow
+// the memo without limit — see Risk 14. Color conversion is a pure function of
+// the input string, so eviction never causes incorrect output.
+const COLOR_MEMO_MAX = 500
+const colorMemo = new LRU<string, string>(COLOR_MEMO_MAX)
 
 export function isOklch(value: string): boolean {
   return /^oklch\s*\(/i.test(value.trim())
@@ -54,7 +59,8 @@ export function toRNColor(value: string): string {
   return result
 }
 
-// Apply alpha (0-1) to a color value. For hex returns 8-digit hex.
+// Apply alpha (0-1) to a color value. Returns an `rgba(r,g,b,a)` string
+// (React Native accepts it on every color prop); `transparent` at alpha 0.
 export function applyAlpha(color: string, alpha: number): string {
   if (alpha >= 1) return color
   if (alpha <= 0) return 'transparent'
@@ -103,9 +109,18 @@ function splitOpacity(value: string): { value: string; alpha: number | null } {
 
   const head = value.slice(0, slashAt)
   const tail = value.slice(slashAt + 1)
+
+  // Arbitrary alpha `/[0.3]` — use the inner number directly (already 0-1).
+  if (tail.startsWith('[') && tail.endsWith(']')) {
+    const inner = Number.parseFloat(tail.slice(1, -1))
+    if (!Number.isFinite(inner)) return { value, alpha: null }
+    return { value: head, alpha: inner }
+  }
+
+  // Bare `/N` is a Tailwind percentage (0-100), so `/50` → 0.5, `/1` → 0.01.
   const num = Number.parseFloat(tail)
   if (!Number.isFinite(num)) return { value, alpha: null }
-  return { value: head, alpha: num > 1 ? num / 100 : num }
+  return { value: head, alpha: num / 100 }
 }
 
 function resolveColorValue(

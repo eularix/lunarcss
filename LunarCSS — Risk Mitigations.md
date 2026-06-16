@@ -449,19 +449,24 @@ Document: spreads + dynamic helpers fall to runtime cache. Not a bug, by design.
 **Problem:**
 Even with web passthrough, shared components (used both native + web) get Babel-transformed once. `__lcssTw` import lands in web bundle, adding dead weight. Tree-shaking does not remove because runtime call is reachable.
 
-**Solution: Platform-specific entry via `.web.ts` resolver extension + no-op stub**
+**Resolved approach (supersedes the original no-op-stub plan): web runs the SAME resolver.**
+
+> NOTE: An earlier draft of this doc proposed a no-op `tw.web.ts` that returned
+> the raw `className`. That was abandoned. react-native-web strips `className`
+> from RN primitives (View/Text/Pressable) at render time, so a passthrough
+> string never reaches the DOM and no styling applies. The shipped `tw.web.ts`
+> runs the identical resolver as native and returns a real style object; RN-Web
+> then emits atomic CSS from it. There is no Tailwind CSS dependency on web.
 
 ```ts
-// runtime/tw.ts          → mobile resolver (full)
-// runtime/tw.web.ts      → no-op passthrough that returns className string
-
-// runtime/tw.web.ts
-export function __lcssTw(className: string): { className: string } {
-  return { className } // RN-Web reads className, ignores style on DOM elements
-}
+// runtime/tw.ts      → native: resolver + RN inline style
+// runtime/tw.web.ts  → web: SAME resolver; RN-Web turns the style object into
+//                      atomic CSS. NOT a no-op.
 ```
 
-Metro/Webpack/Turbopack auto-pick `.web.ts` for web target. Runtime stub <200 bytes.
+Metro/Webpack/Turbopack auto-pick `.web.ts` for the web target. The resolver
+core is shared, so the web bundle carries it deliberately (it is the styling
+engine, not dead weight).
 
 **Alternative for Next.js DOM elements:** Babel transformer detects `<div>`/`<span>`/`<p>` and skips transform entirely (per PRD §5.1).
 

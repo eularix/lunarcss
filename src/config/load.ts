@@ -1,6 +1,10 @@
 // Load `lunar.config.ts` (or .js) at Node-time using jiti. No CSS parser, no
 // Babel pipeline — pure TS evaluation. Safe to call from Metro config and
 // PostCSS plugin alike.
+//
+// SECURITY: this evaluates the project's config file as code at build/Metro
+// time — the same trust model as `tailwind.config.js` / `next.config.js`. Only
+// load configs from trusted project roots; never point this at untrusted input.
 
 import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'

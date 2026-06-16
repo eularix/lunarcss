@@ -2,13 +2,22 @@
 // `lunar-css` CLI — entry point. Binary is `lunar-css` (not `lunar`) to avoid
 // colliding with the Lunar Kit CLI.
 
+import { createRequire } from 'node:module'
 import { detectProject } from './detect.js'
 import { runInitExpo } from './init-expo.js'
 import { runInitBare } from './init-bare.js'
 import { runInitNextjs } from './init-nextjs.js'
 import type { InitStep } from './init-shared.js'
 
-const VERSION = '0.0.0'
+// Read the real version from package.json (dist/cli/index.js → ../../package.json).
+const VERSION: string = (() => {
+  try {
+    const req = createRequire(import.meta.url)
+    return (req('../../package.json') as { version?: string }).version ?? '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+})()
 
 const HELP = `lunar-css ${VERSION}
 

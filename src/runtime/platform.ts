@@ -11,13 +11,54 @@ const RESPONSIVE_MODS: Record<Breakpoint, number> = {
   '2xl': 1536,
 }
 
+// Sorted min-width thresholds, ascending. Used to bucket a viewport width into
+// a stable responsive tier so the style cache key only changes when a
+// breakpoint boundary is crossed (not on every pixel of resize).
+const SORTED_BREAKPOINTS: readonly number[] = Object.values(RESPONSIVE_MODS).sort(
+  (a, b) => a - b,
+)
+
+// Number of breakpoints the given width has reached (0 = below `sm`).
+export function widthBucket(width: number): number {
+  let bucket = 0
+  for (const min of SORTED_BREAKPOINTS) {
+    if (width >= min) bucket++
+  }
+  return bucket
+}
+
+// Serialize the resolution-affecting context dimensions into a cache-key
+// fragment. `dark:`/`light:`, `ios:`/`android:`/`web:`, and `sm:`..`2xl:`
+// modifiers are evaluated against these, so a resolved style is only valid for
+// this exact (platform, colorScheme, width-tier) triple. Interaction `state`
+// (active/focus/...) is always `{}` in the current runtime, so it's omitted.
+export function contextCacheKey(ctx: RuntimeContext): string {
+  return `${ctx.platform}:${ctx.colorScheme}:${widthBucket(ctx.width)}`
+}
+
 export interface ParsedClass {
   modifiers: string[]
   base: string
 }
 
 export function parseModifiers(className: string): ParsedClass {
-  const parts = className.split(':')
+  // Split on top-level `:` only. Colons inside an arbitrary value `[...]`
+  // (e.g. `bg-[url(https://x)]`, `text-[color:red]`) must not be treated as
+  // modifier separators.
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < className.length; i++) {
+    const ch = className[i]
+    if (ch === '[') depth++
+    else if (ch === ']') {
+      if (depth > 0) depth--
+    } else if (ch === ':' && depth === 0) {
+      parts.push(className.slice(start, i))
+      start = i + 1
+    }
+  }
+  parts.push(className.slice(start))
   const base = parts[parts.length - 1] ?? ''
   const modifiers = parts.slice(0, -1)
   return { modifiers, base }

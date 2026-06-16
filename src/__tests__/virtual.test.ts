@@ -30,6 +30,13 @@ describe('generateThemeSource', () => {
   it('emits empty object for no tokens', () => {
     expect(generateThemeSource({})).toContain('Object.freeze({\n\n})')
   })
+  it('emits THEME_CONFIG.cacheSize when provided', () => {
+    const src = generateThemeSource({}, { cacheSize: 2000 })
+    expect(src).toContain('export const THEME_CONFIG = Object.freeze({"cacheSize":2000})')
+  })
+  it('emits empty THEME_CONFIG when no runtime config', () => {
+    expect(generateThemeSource({})).toContain('export const THEME_CONFIG = Object.freeze({})')
+  })
 })
 
 describe('emitVirtualTheme', () => {

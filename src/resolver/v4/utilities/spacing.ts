@@ -100,8 +100,15 @@ export function resolveSpacing(className: string): ResolveResult | null {
       const value = resolveValue(rest, tokensUsed)
       if (value === null) return null
 
-      const final =
-        typeof value === 'number' && negative ? -value : value
+      let final: number | string = value
+      if (negative) {
+        if (typeof value === 'number') final = -value
+        else if (typeof value === 'string' && value.endsWith('%')) {
+          // Negate a percent value: `-mt-[10%]` → "-10%".
+          final = value.startsWith('-') ? value.slice(1) : `-${value}`
+        }
+        // 'auto' and other keywords have no meaningful negation — left as-is.
+      }
 
       const style: ResolvedStyle = {}
       for (const k of keys) style[k] = final

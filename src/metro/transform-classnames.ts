@@ -10,9 +10,11 @@
 //   ImageBackground      :  style                 ↔ className
 //                         imageStyle             ↔ imageClassName
 //
-// On web, the Metro entry skips this entire file — see metro/transformer.ts.
-// __lcssTw on web is a no-op (returns {}); className passes through to the
-// DOM untouched so Tailwind CSS can match it.
+// Web is NOT skipped — see metro/transformer.ts (shouldTransform). The same
+// className → __lcssTw rewrite runs on every platform; on web __lcssTw resolves
+// the same engine as native and react-native-web turns the style object into
+// atomic CSS (RN-Web strips `className` from primitives, so a DOM string
+// wouldn't apply anyway).
 
 import { parse } from '@babel/parser'
 import generateImport from '@babel/generator'
@@ -80,13 +82,27 @@ export function transformClassNames(input: TransformInput): TransformOutput {
     sourceFilename: filename,
   })
 
+  // Map local JSX names back to their canonical react-native component name so
+  // aliased imports (`import { View as V }`) are still recognized. Additive:
+  // a bare `<View>` with no RN import falls back to its literal name.
+  const rnAlias = new Map<string, string>()
+  for (const node of ast.program.body) {
+    if (!t.isImportDeclaration(node) || node.source.value !== 'react-native') continue
+    for (const spec of node.specifiers) {
+      if (t.isImportSpecifier(spec) && t.isIdentifier(spec.imported)) {
+        rnAlias.set(spec.local.name, spec.imported.name)
+      }
+    }
+  }
+
   let touched = false
 
   traverse(ast, {
     JSXOpeningElement(path) {
       const nameNode = path.node.name
       if (!t.isJSXIdentifier(nameNode)) return
-      const styleProps = STYLE_PROPS_MAP[nameNode.name]
+      const canonical = rnAlias.get(nameNode.name) ?? nameNode.name
+      const styleProps = STYLE_PROPS_MAP[canonical]
       if (!styleProps) return
 
       for (const styleProp of styleProps) {
